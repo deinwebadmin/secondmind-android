@@ -15,22 +15,52 @@ secondmind-android/
 │   ├── app/src/main/java/de/webadmin/secondmind/
 │   │   ├── MainActivity.java     registriert das Plugin
 │   │   └── SecondMindPlugin.java Loopback-OAuth + Keystore-Verschlüsselung
-│   ├── keystore/secondmind.keystore   Signaturschlüssel für Updates
-│   └── app/build.gradle          signingConfig (Passwort: secondmind)
+│   ├── keystore.properties.example    Vorlage für die lokale Signatur-Konfiguration
+│   └── app/build.gradle          signingConfig (liest keystore.properties / Umgebung)
 └── capacitor.config.json
 ```
 
 ## APK installieren (Sideload)
 
-1. [`secondmind-1.0.24.apk`](https://github.com/deinwebadmin/secondmind-android/releases/download/v1.0.24/secondmind-1.0.24.apk)
+1. [`secondmind-1.0.28.apk`](https://github.com/deinwebadmin/secondmind-android/releases/download/v1.0.28/secondmind-1.0.28.apk)
    aus dem Release herunterladen (oder selbst bauen, siehe unten).
 2. Auf dem Gerät: **Einstellungen → Apps → Installieren unbekannter Apps** → Browser/File-Manager erlauben.
 3. APK antippen und installieren.
 4. App starten → Google Drive verknüpfen (siehe unten).
 
-> **Keystore beachten:** App-Updates müssen mit demselben Schlüssel signiert sein
-> (`android/keystore/secondmind.keystore`, Alias `secondmind`, Passwort `secondmind`).
-> Keystore-Datei und Passwort deshalb sicher aufbewahren.
+> **Signaturschlüssel beachten:** App-Updates müssen mit demselben Schlüssel signiert sein,
+> sonst lehnt Android sie ab. Der Schlüssel liegt bewusst **nicht** in diesem Repo – siehe
+> [Signaturschlüssel erzeugen](#signaturschlüssel-erzeugen). Keystore-Datei und Passwort
+> unbedingt sichern (Passwortmanager + Backup); geht der Schlüssel verloren, ist wieder eine
+> Neuinstallation nötig.
+
+## Signaturschlüssel erzeugen
+
+Einmalig, **außerhalb** des Repos (JDK mit `keytool` nötig):
+
+```powershell
+keytool -genkeypair -v -keystore $HOME\.secondmind\secondmind.keystore -alias secondmind `
+  -keyalg RSA -keysize 4096 -validity 36500
+copy android\keystore.properties.example android\keystore.properties   # Pfad + Passwörter eintragen
+```
+
+`android/keystore.properties` ist gitignored. Alternativ die Umgebungsvariablen
+`SM_KEYSTORE`, `SM_STORE_PASSWORD`, `SM_KEY_ALIAS`, `SM_KEY_PASSWORD` setzen (z. B. in CI).
+Alle künftigen Releases müssen mit **diesem** Schlüssel gebaut werden, dann funktioniert das
+In-App-Update weiter.
+
+## Entwicklung: gemeinsamer `app/`-Ordner
+
+Die Web-App in `app/` ist in `secondmind-windows` und `secondmind-android` identisch
+(ausgenommen `app/js/cap/`, nur Android). **Änderungen in `secondmind-windows` machen** und von dort hierher spiegeln
+(`node scripts/sync-app.mjs ../secondmind-android` im Windows-Repo):
+
+```
+node scripts/sync-app.mjs ../secondmind-windows --check   # Abweichungen prüfen
+```
+
+Beim Release `APP_VERSION` (`app/js/util.js`), `package.json` und – für Android –
+`versionCode`/`versionName` in `android/app/build.gradle` gemeinsam hochzählen.
 
 ## Google Drive einrichten (einmalig)
 
@@ -182,7 +212,7 @@ MIT
 
 ## Änderungen
 
-### 1.0.27
+### 1.0.28
 - **Updater repariert & gehärtet**: Der Windows-Updater fand nach einer falschen Asset-Benennung im letzten Release keine Datei mehr; der Abgleich ist jetzt robust gegen Leerzeichen, Punkte und Bindestriche, und Update-Downloads werden künftig per SHA-256-Prüfsumme verifiziert, bevor sie installiert werden
 - **Schlüsselübernahme crash-sicher**: Bricht die App während der Schlüsselübergabe zwischen zwei Geräten ab, können keine Daten mehr unlesbar werden – ein internes Notfall-Journal führt die Übernahme beim nächsten Start zu Ende
 - **Pairing robuster**: Ein einzelner ungültiger Netzwerk-POST aus dem WLAN beendet die Schlüsselübergabe nicht mehr; secondmind wartet weiter auf die echte Übergabe
@@ -191,6 +221,8 @@ MIT
 - **Android gehärtet**: Backups deaktiviert, die Datei-Bereitstellung auf den Cache eingeschränkt, Fehler werden protokolliert statt verschluckt, die OAuth-Anmeldung hat jetzt ein Timeout
 - **Schnellere Synchronisation**: Beim Abgleich werden nur noch tatsächlich geänderte Einträge neu verschlüsselt; Notizen speichern nach der Tipp-Pause statt bei jedem Tastenanschlag
 - **Aufgeräumt**: toter Code, ungenutzte Icon-/CSS-Regeln und doppelte Hilfsfunktionen entfernt; der Debug-Zugang ist nur noch mit `?debug` aktiv; Schreibfehler werden sichtbar gemeldet
+- **Neuer Signaturschlüssel**: Die Android-APK ist jetzt mit einem neuen, nicht öffentlichen Schlüssel signiert (der alte lag versehentlich im Repo). Wer noch eine Version ≤ 1.0.26 installiert hat, muss die App einmalig deinstallieren und v1.0.28 neu installieren – danach laufen In-App-Updates wieder. Den E2E-Schlüssel vorher sichern (Export/Pairing), die Daten kommen aus Google Drive zurück
+- **Releases per GitHub Actions**: neue Versionen werden automatisch über den Tag `v*` gebaut
 
 ### 1.0.26
 - **Anmeldung läuft nicht mehr direkt in die Schlüssel-Seite**: Wurde „Mit Google anmelden" gedrückt, ohne dass eine Client-ID hinterlegt war, sprang die App trotz des Fehlers weiter zur Seite „Schlüssel & Geräte" – als wäre alles gelungen. Jetzt bleibst du auf der Begrüßungsseite und siehst, was zu tun ist
