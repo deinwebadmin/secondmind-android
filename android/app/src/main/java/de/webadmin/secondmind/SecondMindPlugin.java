@@ -25,6 +25,7 @@ import com.google.zxing.integration.android.IntentResult;
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -37,6 +38,7 @@ import java.net.URL;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -314,6 +316,7 @@ public class SecondMindPlugin extends Plugin {
         }
 
         final PluginCall theCall = call;
+        final String expectedDigest = call.getString("digest");
         new Thread(() -> {
             try {
                 File out = new File(getContext().getCacheDir(), "secondmind-update.apk");
@@ -333,6 +336,17 @@ public class SecondMindPlugin extends Plugin {
                     throw new Exception("Datei unvollständig (" + out.length() + " Bytes)");
                 }
 
+                // Integrität: mitgelieferte SHA-256-Prüfsumme prüfen; bei Mismatch
+                // wird die Installation abgebrochen (kein automatisches Öffnen).
+                final boolean unverified = (expectedDigest == null || expectedDigest.isEmpty());
+                if (!unverified) {
+                    String actual = sha256(out);
+                    if (!actual.equalsIgnoreCase(expectedDigest.trim())) {
+                        getActivity().runOnUiThread(() -> theCall.reject("Prüfsumme falsch"));
+                        return;
+                    }
+                }
+
                 Uri uri = FileProvider.getUriForFile(getContext(),
                     getContext().getPackageName() + ".fileprovider", out);
                 Intent i = new Intent(Intent.ACTION_VIEW);
@@ -343,6 +357,7 @@ public class SecondMindPlugin extends Plugin {
                 JSObject res = new JSObject();
                 res.put("ok", true);
                 res.put("file", out.getAbsolutePath());
+                res.put("unverified", unverified);
                 getActivity().runOnUiThread(() -> theCall.resolve(res));
             } catch (Exception e) {
                 // Fallback: Download-URL im Browser öffnen – Chrome lädt die APK,
@@ -361,6 +376,21 @@ public class SecondMindPlugin extends Plugin {
                 }
             }
         }, "secondmind-update").start();
+    }
+
+    /** SHA-256 (Hex) einer Datei – für die Integritätsprüfung beim APK-Update. */
+    private static String sha256(File f) {
+        try (InputStream in = new BufferedInputStream(new FileInputStream(f))) {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            StringBuilder sb = new StringBuilder();
+            for (byte b : md.digest()) sb.append(String.format("%02x", b & 0xff));
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     /* ---------------- QR-Scan (Schlüssel-Pairing, D.5) ---------------- */
