@@ -8,6 +8,7 @@ import android.provider.Settings;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
+import android.util.Log;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
@@ -82,6 +83,31 @@ public class SecondMindPlugin extends Plugin {
     private String redirectUri = "";
     private String expectedState = "";
     private final Object lock = new Object();
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private void closeServer() {
+        try {
+            if (serverSocket != null && !serverSocket.isClosed()) serverSocket.close();
+        } catch (Exception e) {
+            Log.w("secondmind", "Server-Socket konnte nicht geschlossen werden", e);
+        }
+        serverSocket = null;
+    }
+
+    private void scheduleAuthTimeout(final PluginCall call) {
+        handler.removeCallbacksAndMessages(null);
+        handler.postDelayed(() -> {
+            synchronized (lock) {
+                if (pendingCall == call) {
+                    pendingCall = null;
+                    JSObject res = new JSObject();
+                    res.put("error", "timeout");
+                    call.resolve(res);
+                }
+            }
+            closeServer();
+        }, 300_000);
+    }
 
     /* ---------------- OAuth-Loopback ---------------- */
 
@@ -114,6 +140,7 @@ public class SecondMindPlugin extends Plugin {
             }
             pendingCall = call;
         }
+        scheduleAuthTimeout(call);
 
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(finalUrl));
@@ -121,6 +148,7 @@ public class SecondMindPlugin extends Plugin {
             getContext().startActivity(intent);
         } catch (Exception e) {
             synchronized (lock) { pendingCall = null; }
+            handler.removeCallbacksAndMessages(null);
             call.reject("Browser konnte nicht geöffnet werden: " + e.getMessage());
         }
     }
@@ -137,8 +165,9 @@ public class SecondMindPlugin extends Plugin {
         while (serverSocket != null && !serverSocket.isClosed()) {
             try (Socket socket = serverSocket.accept()) {
                 handleRequest(socket);
-            } catch (Exception ignored) {
-                // nächste Verbindung abwarten
+            } catch (Exception e) {
+                // Socket geschlossen oder Verbindungsfehler -> nächste Verbindung abwarten
+                Log.w("secondmind", "OAuth-Handler: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
             }
         }
     }
@@ -205,6 +234,8 @@ public class SecondMindPlugin extends Plugin {
             pendingCall = null;
         }
         if (call != null) call.resolve(res);
+        handler.removeCallbacksAndMessages(null);
+        closeServer();
     }
 
     /* ---------------- Token-Speicher (Keystore) ---------------- */
@@ -285,7 +316,9 @@ public class SecondMindPlugin extends Plugin {
                 Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 getContext().startActivity(intent);
-            } catch (Exception ignored) { /* keine Browser-App vorhanden */ }
+            } catch (Exception e) {
+                Log.w("secondmind", "Keine Browser-App verfügbar", e);
+            }
         }
         call.resolve();
     }
@@ -310,7 +343,9 @@ public class SecondMindPlugin extends Plugin {
                 Intent perm = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + getContext().getPackageName()));
                 getActivity().startActivity(perm);
-            } catch (Exception ignored) { /* Einstellungen nicht erreichbar */ }
+            } catch (Exception e) {
+                Log.w("secondmind", "Einstellungen für unbekannte Quellen nicht erreichbar", e);
+            }
             call.reject("permission-required");
             return;
         }
@@ -464,8 +499,9 @@ public class SecondMindPlugin extends Plugin {
                 try {
                     String ip = ips.getString(i);
                     if (ip != null && ip.matches("\\d{1,3}(\\.\\d{1,3}){3}")) ziele.add(ip);
-                } catch (JSONException ignored) {
+                } catch (JSONException e) {
                     // unbrauchbarer Eintrag wird übersprungen
+                    Log.w("secondmind", "Ungültige IP im Pairing-QR", e);
                 }
             }
         }
@@ -497,8 +533,9 @@ public class SecondMindPlugin extends Plugin {
                         getActivity().runOnUiThread(() -> theCall.resolve(ok));
                         return;
                     }
-                } catch (Exception ignored) {
+                } catch (Exception e) {
                     // nächster Kandidat
+                    Log.w("secondmind", "Pairing-Ziel nicht erreichbar: " + ip, e);
                 } finally {
                     if (con != null) con.disconnect();
                 }
@@ -534,6 +571,7 @@ public class SecondMindPlugin extends Plugin {
             sb.append("redirect_uri=").append(Uri.encode(redirectUri));
             return sb.toString();
         } catch (Exception e) {
+            Log.w("secondmind", "Redirect-URI konnte nicht ersetzt werden", e);
             return url;
         }
     }
@@ -543,7 +581,15 @@ public class SecondMindPlugin extends Plugin {
             Uri u = Uri.parse(url);
             return u.getQueryParameter(name) == null ? "" : u.getQueryParameter(name);
         } catch (Exception e) {
+            Log.w("secondmind", "Query-Parameter nicht lesbar", e);
             return "";
         }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        closeServer();
+        super.handleOnDestroy();
     }
 }
