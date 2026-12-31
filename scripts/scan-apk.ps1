@@ -22,7 +22,7 @@ Check ($util -and $util.Contains("APP_VERSION = '$VersionName'")) "APK: Version 
 $db = Read-ZipText "*/js/db.js"
 Check ($db -and $db.Contains('sealedKv') -and $db.Contains('settingsSealed')) "APK: Settings-Schutz + Seal"
 Check ($db -and $db.Contains('adoptJournal')) "APK: Crash-sicheres Journal"
-$idx = Read-ZipText "index.html"
+$idx = Read-ZipText "*/index.html"
 Check ($idx -and $idx.Contains('Content-Security-Policy')) "APK: CSP gesetzt"
 $pair = Read-ZipText "*/js/pairing.js"
 Check ($pair -and $pair.Contains('smk1:') -and $pair.Contains('smp1:')) "APK: Pairing-Praeambel"
