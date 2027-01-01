@@ -1,10 +1,18 @@
 # Prüft das gebaute Release-APK auf kritische secondmind-Merkmale.
-# Aufruf: powershell -File scripts/scan-apk.ps1 <versionName> <versionCode>
-# Beispiel: powershell -File scripts/scan-apk.ps1 1.0.27 28
-param([Parameter(Mandatory=$true)][string]$VersionName, [Parameter(Mandatory=$true)][string]$VersionCode)
+# Aufruf: powershell -File scripts/scan-apk.ps1 <versionName> <versionCode> [-Markers "Label=text,Label2=!text"]
+# Beispiel: powershell -File scripts/scan-apk.ps1 1.0.28 29
+# Markliste optional per -Markers oder Umgebungsvariable SCAN_MARKERS ("Label=text" muss vorkommen, "Label=!text" darf nicht vorkommen).
+# Exit 0 = alles grün, sonst 1.
+param(
+  [Parameter(Mandatory=$true)][string]$VersionName,
+  [Parameter(Mandatory=$true)][string]$VersionCode,
+  [string]$Markers = $env:SCAN_MARKERS
+)
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$apk = "C:\Users\Felix\Desktop\Aktuelle Projekte\Coding\opencode1\secondmind-android\android\app\build\outputs\apk\release\app-release.apk"
+$repo = Split-Path $PSScriptRoot -Parent
+$apkDir = Join-Path $repo "android\app\build\outputs\apk\release"
+$apk = Join-Path $apkDir "app-release.apk"
 $zip = [IO.Compression.ZipFile]::OpenRead($apk)
 
 function Read-ZipText($pattern) {
@@ -32,10 +40,24 @@ foreach ($de in ($zip.Entries | Where-Object { $_.FullName -like "classes*.dex" 
   $ms = New-Object IO.MemoryStream; $de.Open().CopyTo($ms)
   [void]$dexSb.Append([Text.Encoding]::ASCII.GetString($ms.ToArray()))
 }
-Check $dexSb.ToString().Contains('journeyapps') "DEX: ZXing enthalten"
+$dexText = $dexSb.ToString()
+Check $dexText.Contains('journeyapps') "DEX: ZXing enthalten"
 
 $zip.Dispose()
-$meta = Get-Content "C:\Users\Felix\Desktop\Aktuelle Projekte\Coding\opencode1\secondmind-android\android\app\build\outputs\apk\release\output-metadata.json" -Raw
+
+# Zusaetzliche Markierungen aus der Markliste (Label=text bzw. Label=!text)
+$allText = (@($util, $db, $idx, $pair, $dexText) -join "`n")
+foreach ($part in @(($Markers -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+  $i = $part.IndexOf('=')
+  if ($i -lt 1) { Check $false "Ungueltige Markierung: $part"; continue }
+  $label = $part.Substring(0, $i).Trim()
+  $needle = $part.Substring($i + 1).Trim()
+  $want = $true
+  if ($needle.StartsWith('!')) { $want = $false; $needle = $needle.Substring(1) }
+  Check (($allText.Contains($needle)) -eq $want) "Marke: $label"
+}
+
+$meta = Get-Content (Join-Path $apkDir "output-metadata.json") -Raw
 Check ($meta -match '"versionCode":\s*' + $VersionCode) "versionCode $VersionCode"
 Check ($meta -match '"versionName":\s*"' + $VersionName + '"') "versionName $VersionName"
 
