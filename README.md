@@ -22,7 +22,7 @@ secondmind-android/
 
 ## APK installieren (Sideload)
 
-1. [`secondmind-1.0.28.apk`](https://github.com/deinwebadmin/secondmind-android/releases/download/v1.0.28/secondmind-1.0.28.apk)
+1. [`secondmind-1.0.29.apk`](https://github.com/deinwebadmin/secondmind-android/releases/download/v1.0.29/secondmind-1.0.29.apk)
    aus dem Release herunterladen (oder selbst bauen, siehe unten).
 2. Auf dem Gerät: **Einstellungen → Apps → Installieren unbekannter Apps** → Browser/File-Manager erlauben.
 3. APK antippen und installieren.
@@ -211,6 +211,11 @@ MIT
 - [secondmind-windows](https://github.com/deinwebadmin/secondmind-windows) – dieselbe App für Windows (gleiche Google-Client-ID, gleicher Drive-Ordner)
 
 ## Änderungen
+
+### 1.0.29
+- **Struktur aufgeräumt – keine Verhaltensänderung**: Die großen Dateien wurden in kleinere, klar getrennte Module aufgeteilt (Ansichten, Sheets, Aktionen, Verbindungs-Flows, Android-Plugin). Alle Texte, Bedienabläufe und Datenflüsse bleiben gleich
+- **Hilfsfunktionen vereinheitlicht**: Datums-, Zeit- und Byte-Helfer sowie die Gruppen-Aktionen (Archiv/Memory) laufen über gemeinsame Funktionen
+- **Build-Prüfskripte erweitert**: Die Scan-Skripte für ASAR/APK akzeptieren eine eigene Marker-Liste; AGENTS.md für Entwickler ergänzt
 
 ### 1.0.28
 - **Updater repariert & gehärtet**: Der Windows-Updater fand nach einer falschen Asset-Benennung im letzten Release keine Datei mehr; der Abgleich ist jetzt robust gegen Leerzeichen, Punkte und Bindestriche, und Update-Downloads werden künftig per SHA-256-Prüfsumme verifiziert, bevor sie installiert werden

@@ -34,6 +34,10 @@ $idx = Read-ZipText "*/index.html"
 Check ($idx -and $idx.Contains('Content-Security-Policy')) "APK: CSP gesetzt"
 $pair = Read-ZipText "*/js/pairing.js"
 Check ($pair -and $pair.Contains('smk1:') -and $pair.Contains('smp1:')) "APK: Pairing-Praeambel"
+$sync = Read-ZipText "*/js/sync.js"
+Check ($sync -and $sync.Contains('fmtAuthError')) "APK: fmtAuthError"
+$auth = Read-ZipText "*/js/auth.js"
+Check ($auth -and $auth.Contains('openClientIdSheet')) "APK: openClientIdSheet"
 
 $dexSb = New-Object System.Text.StringBuilder
 foreach ($de in ($zip.Entries | Where-Object { $_.FullName -like "classes*.dex" })) {
